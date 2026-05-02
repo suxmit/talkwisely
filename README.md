@@ -1,97 +1,83 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# TalkWisely SIP Dialler — React Native
 
-# Getting Started
+A voice-calling React Native app built with **JsSIP** and **react-native-webrtc** against the TalkWisely TPBX backend.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+### Run
 
-## Step 1: Start Metro
-
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
-
-```sh
-# Using npm
+```bash
+# Start Metro bundler
 npm start
 
-# OR using Yarn
-yarn start
+# Android (real device connected via USB)
+npx react-native run-android
+
+# iOS (real device)
+npx react-native run-ios --device
 ```
 
-## Step 2: Build and run your app
+## Architecture
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+```
+src/
+├── screens/
+│   ├── LoginScreen.tsx      # Username/password/domain login form
+│   └── DiallerScreen.tsx    # SIP status, dial pad, call controls
+├── services/
+│   ├── api.ts               # Axios client — login + fetch permissions
+│   └── sip.ts               # JsSIP User Agent — register + call
+├── store/
+│   └── authStore.ts         # Zustand store — JWT tokens + SIP creds
+├── utils/
+│   └── crypto.ts            # AES-256-CBC decryption (CryptoJS)
+├── navigation/
+│   └── AppNavigator.tsx     # React Navigation stack (Login → Dialler)
+webrtc-polyfills.js          # Maps react-native-webrtc globals for JsSIP
 ```
 
-### iOS
+## Auth & Call Flow
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+1. **Login** — `POST /talkwisely/api/users/token/` → JWT access + refresh tokens
+2. **Fetch Credentials** — `GET /talkwisely/core/permissions/` with `Bearer <access>` → encrypted SIP credentials
+3. **Decrypt** — AES-256-CBC / PKCS7 with the provided base64 secret key → `{ sip_user, sip_password, sip_domain, extension }`
+4. **Register** — JsSIP UA connects via `wss://<sip_domain>:7443` and registers
+5. **Call** — `ua.call()` creates an outgoing WebRTC audio session to the target extension
+6. **Incoming** — JsSIP fires `newRTCSession` for inbound INVITEs; the UI can **Answer** (`session.answer()`) or **Decline** (`session.terminate()`)
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+## Approach
 
-```sh
-bundle install
-```
+- **WebRTC Polyfills**: `webrtc-polyfills.js` is imported as the very first line in `index.js` to ensure `RTCPeerConnection`, `MediaStream`, and other WebRTC globals exist before JsSIP loads.
+- **State Management**: Zustand provides a lightweight global store for JWT tokens and decrypted SIP credentials, persisted across screen navigation.
+- **SIP Service**: A singleton module (`SipService`) wraps JsSIP's UA lifecycle. Screens subscribe to callbacks for registration and call status updates.
+- **Decryption**: Uses `crypto-js` for AES-256-CBC with PKCS7 padding, parsing both the IV and ciphertext from base64.
+- **Navigation**: Two-screen stack — Login navigates to Dialler on successful authentication. Logout destroys the UA and navigates back.
 
-Then, and every time you update your native dependencies, run:
+## Bonus Features Implemented
 
-```sh
-bundle exec pod install
-```
+- ✅ **Mute / Unmute** — Toggle local audio during a call
+- ✅ **Call Duration Timer** — Increments every second while connected
+- ✅ **TypeScript** — Full TypeScript implementation with typed interfaces
+- ✅ **Error Handling** — Login errors, registration failures, and call failures displayed to user
+- ✅ **Incoming Calls** — `newRTCSession` stores the session, shows caller URI, Answer / Decline on the dialler
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+## Known Limitations
 
-```sh
-# Using npm
-npm run ios
+- **Simulator**: WebRTC will not work — test on a real device only.
+- **Background Calls**: No CallKit (iOS) or ConnectionService (Android) integration — app must be foregrounded.
+- **Token Refresh**: JWT refresh token logic not implemented — re-login required after token expiry.
+- **RTP/NAT**: If the FreeSWITCH server's `ext-rtp-ip` is not configured for external access, media (audio) may not flow through NAT. A TURN server may be required for production use.
 
-# OR using Yarn
-yarn ios
-```
+## Dependencies
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+| Package | Purpose |
+|---------|---------|
+| `jssip` | SIP User Agent (signaling over WebSocket) |
+| `react-native-webrtc` | WebRTC APIs for React Native |
+| `axios` | HTTP client for API calls |
+| `zustand` | Lightweight state management |
+| `crypto-js` | AES-256-CBC decryption |
+| `@react-navigation/native` | Screen navigation |
+| `@react-navigation/native-stack` | Stack navigator |
+| `react-native-safe-area-context` | Safe area handling |
+| `react-native-screens` | Native screen containers |
+| `stream-browserify` | Node stream polyfill |
+| `crypto-browserify` | Node crypto polyfill |
