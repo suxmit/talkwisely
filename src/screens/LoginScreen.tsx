@@ -9,7 +9,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from 'react-native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RootStackParamList} from '../navigation/AppNavigator';
@@ -41,7 +40,6 @@ export default function LoginScreen({navigation}: Props) {
     setError(null);
 
     try {
-      // Step 1: Get JWT tokens
       const loginRes: any = await login(username.trim(), password, domain.trim());
       console.log('[Login] raw login response:', loginRes);
       
@@ -54,16 +52,12 @@ export default function LoginScreen({navigation}: Props) {
       
       setTokens(access, refresh);
 
-      // Step 2: Fetch encrypted SIP credentials
       const perms = await fetchPermissions(access);
       const encryptedUser = perms.data.encrypted_user;
 
-      // Step 3: Decrypt
       const sipCreds = decryptSipCredentials(encryptedUser);
       setSipCredentials(sipCreds);
 
-      // Step 4: Initialise SIP UA (registration happens in DiallerScreen)
-      // We pass a no-op here; DiallerScreen will re-init with proper callbacks
       SipService.init(sipCreds, {
         onRegistrationStatus: () => {},
         onCallStatus: () => {},

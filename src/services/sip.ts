@@ -1,11 +1,8 @@
-// NOTE: webrtc-polyfills.js is imported in index.js before this module loads
 import JsSIP from 'jssip';
 import {SipCredentials} from '../store/authStore';
 
 export type RegistrationStatus = 'unregistered' | 'registering' | 'registered' | 'failed';
 export type CallStatus = 'idle' | 'calling' | 'connected' | 'ended' | 'failed';
-
-// ─── Callbacks that screens subscribe to ─────────────────────────────────────
 
 interface SipCallbacks {
   onRegistrationStatus: (status: RegistrationStatus, cause?: string) => void;
@@ -14,27 +11,18 @@ interface SipCallbacks {
   onIncomingCall?: (callerUri: string) => void;
 }
 
-// ─── Module-level singletons ──────────────────────────────────────────────────
-
 let ua: JsSIP.UA | null = null;
 let currentSession: JsSIP.RTCSession | null = null;
 let callbacks: SipCallbacks | null = null;
 
-// ─── Public API ───────────────────────────────────────────────────────────────
-
 export const SipService = {
-  /**
-   * Initialise and start the SIP User Agent.
-   * Call once after decrypting credentials.
-   */
   init(creds: SipCredentials, cbs: SipCallbacks): void {
     if (ua) {
-      SipService.destroy(); // clean up previous instance
+      SipService.destroy();
     }
 
     callbacks = cbs;
 
-    // Use the WSS port from the spec
     const socket = new JsSIP.WebSocketInterface(
       `wss://${creds.sip_domain}:7443`,
     );
@@ -68,9 +56,7 @@ export const SipService = {
       const session: JsSIP.RTCSession = data.session;
 
       if (session.direction === 'incoming') {
-        // Store the incoming session and notify the UI
         if (currentSession) {
-          // Already in a call — reject the new one
           session.terminate();
           return;
         }
@@ -81,7 +67,6 @@ export const SipService = {
         callbacks?.onIncomingCall?.(caller);
         callbacks?.onCallStatus('calling');
 
-        // Attach event handlers for the incoming session
         session.on('confirmed', () => {
           console.log('[SIP] Incoming call confirmed (connected)');
           callbacks?.onCallStatus('connected');
@@ -116,9 +101,6 @@ export const SipService = {
     ua.start();
   },
 
-  /**
-   * Make an outgoing call to the given extension or number.
-   */
   call(destination: string, sipDomain: string): void {
     if (!ua) {
       throw new Error('SIP UA not initialised. Call SipService.init() first.');
@@ -148,7 +130,6 @@ export const SipService = {
         confirmed: () => {
           console.log('[SIP] Call confirmed (connected)');
           callbacks?.onCallStatus('connected');
-          // Attach remote audio stream
           const remoteStream = new MediaStream();
           session.connection.getReceivers().forEach((receiver: RTCRtpReceiver) => {
             remoteStream.addTrack(receiver.track);
@@ -171,9 +152,6 @@ export const SipService = {
     currentSession = session;
   },
 
-  /**
-   * Answer an incoming call.
-   */
   answerIncoming(): void {
     if (currentSession && currentSession.direction === 'incoming') {
       console.log('[SIP] Answering incoming call');
@@ -183,9 +161,6 @@ export const SipService = {
     }
   },
 
-  /**
-   * Reject an incoming call.
-   */
   rejectIncoming(): void {
     if (currentSession && currentSession.direction === 'incoming') {
       console.log('[SIP] Rejecting incoming call');
@@ -195,9 +170,6 @@ export const SipService = {
     }
   },
 
-  /**
-   * Hang up the current call.
-   */
   hangUp(): void {
     if (currentSession) {
       try {
@@ -210,9 +182,6 @@ export const SipService = {
     callbacks?.onCallStatus('idle');
   },
 
-  /**
-   * Mute/unmute local audio.
-   */
   setMuted(muted: boolean): void {
     if (!currentSession) return;
     if (muted) {
@@ -222,9 +191,6 @@ export const SipService = {
     }
   },
 
-  /**
-   * Stop and destroy the UA. Call on logout or component unmount.
-   */
   destroy(): void {
     if (currentSession) {
       try { currentSession.terminate(); } catch (_) {}

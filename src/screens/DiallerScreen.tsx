@@ -23,13 +23,12 @@ export default function DiallerScreen({navigation}: Props) {
 
   const [regStatus,  setRegStatus]  = useState<RegistrationStatus>('registering');
   const [callStatus, setCallStatus] = useState<CallStatus>('idle');
-  const [dialInput,  setDialInput]  = useState('1994');  // default test extension
+  const [dialInput,  setDialInput]  = useState('1994');
   const [isMuted,    setIsMuted]    = useState(false);
   const [duration,   setDuration]   = useState(0);
   const [incomingCaller, setIncomingCaller] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // ── Init SIP with real callbacks once we reach this screen ──────────────────
   useEffect(() => {
     if (!sipCredentials) {
       navigation.replace('Login');
@@ -65,10 +64,8 @@ export default function DiallerScreen({navigation}: Props) {
     return () => {
       SipService.destroy();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [navigation, sipCredentials]);
 
-  // ── Timer helpers ────────────────────────────────────────────────────────────
   const startTimer = () => {
     setDuration(0);
     timerRef.current = setInterval(() => {
@@ -89,7 +86,6 @@ export default function DiallerScreen({navigation}: Props) {
     return `${m}:${s}`;
   };
 
-  // ── Microphone permission (Android) ─────────────────────────────────────────
   const requestMicPermission = async () => {
     if (Platform.OS === 'android') {
       await PermissionsAndroid.request(
@@ -103,7 +99,6 @@ export default function DiallerScreen({navigation}: Props) {
     }
   };
 
-  // ── Call actions ─────────────────────────────────────────────────────────────
   const handleCall = () => {
     if (!dialInput.trim()) {
       Alert.alert('Enter a number', 'Please enter an extension or phone number.');
@@ -140,7 +135,6 @@ export default function DiallerScreen({navigation}: Props) {
     navigation.replace('Login');
   };
 
-  // ── Derived display values ───────────────────────────────────────────────────
   const isInCall = callStatus === 'calling' || callStatus === 'connected';
   const isIncomingRinging =
     incomingCaller != null && callStatus === 'calling';
@@ -165,7 +159,6 @@ export default function DiallerScreen({navigation}: Props) {
 
   return (
     <View style={styles.container}>
-      {/* ── Header ─────────────────────────────────────────────────── */}
       <View style={styles.header}>
         <Text style={styles.brand}>TalkWisely</Text>
         <TouchableOpacity onPress={handleLogout}>
@@ -173,7 +166,6 @@ export default function DiallerScreen({navigation}: Props) {
         </TouchableOpacity>
       </View>
 
-      {/* ── SIP Registration Status ────────────────────────────────── */}
       <View style={styles.regRow}>
         <View style={[styles.regDot, {backgroundColor: regColor}]} />
         <Text style={[styles.regText, {color: regColor}]}>
@@ -186,7 +178,6 @@ export default function DiallerScreen({navigation}: Props) {
         )}
       </View>
 
-      {/* ── Call Status Banner ─────────────────────────────────────── */}
       {callStatus !== 'idle' && (
         <View style={styles.statusBanner}>
           <Text style={[styles.statusText, isIncomingRinging && styles.statusMultiline]}>
@@ -195,7 +186,6 @@ export default function DiallerScreen({navigation}: Props) {
         </View>
       )}
 
-      {/* ── Dial Input ─────────────────────────────────────────────── */}
       <View style={styles.dialSection}>
         <Text style={styles.label}>Extension / Number</Text>
         <TextInput
@@ -209,7 +199,6 @@ export default function DiallerScreen({navigation}: Props) {
         />
       </View>
 
-      {/* ── Call / Hang-up Button ──────────────────────────────────── */}
       {isIncomingRinging ? (
         <View style={styles.activeCallRow}>
           <TouchableOpacity
