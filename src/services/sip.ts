@@ -12,7 +12,7 @@ interface SipCallbacks {
 }
 
 let ua: JsSIP.UA | null = null;
-let currentSession: JsSIP.RTCSession | null = null;
+let currentSession: any = null;
 let callbacks: SipCallbacks | null = null;
 
 export const SipService = {
@@ -53,7 +53,7 @@ export const SipService = {
     });
 
     ua.on('newRTCSession', (data: any) => {
-      const session: JsSIP.RTCSession = data.session;
+      const session: any = data.session;
 
       if (session.direction === 'incoming') {
         if (currentSession) {
@@ -71,7 +71,8 @@ export const SipService = {
           console.log('[SIP] Incoming call confirmed (connected)');
           callbacks?.onCallStatus('connected');
           if (session.connection) {
-            const remoteStream = new MediaStream();
+            const RemoteMediaStream = (globalThis as any).MediaStream;
+            const remoteStream = new RemoteMediaStream();
             const receivers = session.connection.getReceivers
               ? session.connection.getReceivers()
               : [];
@@ -130,10 +131,21 @@ export const SipService = {
         confirmed: () => {
           console.log('[SIP] Call confirmed (connected)');
           callbacks?.onCallStatus('connected');
-          const remoteStream = new MediaStream();
-          session.connection.getReceivers().forEach((receiver: RTCRtpReceiver) => {
-            remoteStream.addTrack(receiver.track);
+          console.log(
+            '[SIP] ICE connection state:',
+            (session.connection as any)?.iceConnectionState,
+          );
+          const RemoteMediaStream = (globalThis as any).MediaStream;
+          const remoteStream = new RemoteMediaStream();
+          (session.connection as any).getReceivers().forEach((receiver: any) => {
+            if (receiver.track) {
+              remoteStream.addTrack(receiver.track);
+            }
           });
+          console.log(
+            '[SIP] Remote audio tracks:',
+            remoteStream.getAudioTracks().length,
+          );
           callbacks?.onAudioStream?.(remoteStream);
         },
         ended: (e: any) => {

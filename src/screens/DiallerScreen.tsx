@@ -9,6 +9,7 @@ import {
   Platform,
   PermissionsAndroid,
 } from 'react-native';
+import InCallManager from 'react-native-incall-manager';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {RootStackParamList} from '../navigation/AppNavigator';
 import {SipService, RegistrationStatus, CallStatus} from '../services/sip';
@@ -27,7 +28,9 @@ export default function DiallerScreen({navigation}: Props) {
   const [isMuted,    setIsMuted]    = useState(false);
   const [duration,   setDuration]   = useState(0);
   const [incomingCaller, setIncomingCaller] = useState<string | null>(null);
+  const [micPermissionGranted, setMicPermissionGranted] = useState(Platform.OS !== 'android');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
 
   useEffect(() => {
     if (!sipCredentials) {
@@ -43,6 +46,11 @@ export default function DiallerScreen({navigation}: Props) {
       onIncomingCall: (callerUri) => {
         setIncomingCaller(callerUri);
       },
+      onAudioStream: (stream) => {
+        remoteStreamRef.current = stream;
+        const trackCount = (stream as any)?.getAudioTracks?.().length ?? 0;
+        console.log('[Dialler] Remote audio stream received. Tracks:', trackCount);
+      },
       onCallStatus: (status, cause) => {
         console.log('[Dialler] Call status:', status, cause);
         setCallStatus(status);
@@ -50,18 +58,26 @@ export default function DiallerScreen({navigation}: Props) {
         if (status === 'connected') {
           setIncomingCaller(null);
           startTimer();
+          // Ensure Android routes audio to call channel for WebRTC sessions.
+          InCallManager.start({media: 'audio', auto: true});
+          InCallManager.setSpeakerphoneOn(true);
         } else if (status === 'ended' || status === 'failed' || status === 'idle') {
           setIncomingCaller(null);
           stopTimer();
           setDuration(0);
           setIsMuted(false);
+          remoteStreamRef.current = null;
+          InCallManager.stop();
         }
       },
     });
 
-    requestMicPermission();
+    void requestMicPermission();
 
     return () => {
+      stopTimer();
+      remoteStreamRef.current = null;
+      InCallManager.stop();
       SipService.destroy();
     };
   }, [navigation, sipCredentials]);
@@ -86,23 +102,41 @@ export default function DiallerScreen({navigation}: Props) {
     return `${m}:${s}`;
   };
 
-  const requestMicPermission = async () => {
-    if (Platform.OS === 'android') {
-      await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-        {
-          title: 'Microphone Permission',
-          message: 'TalkWisely needs microphone access to make calls.',
-          buttonPositive: 'Allow',
-        },
+  const requestMicPermission = async (): Promise<boolean> => {
+    if (Platform.OS !== 'android') {
+      setMicPermissionGranted(true);
+      return true;
+    }
+
+    const result = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      {
+        title: 'Microphone Permission',
+        message: 'TalkWisely needs microphone access to make calls.',
+        buttonPositive: 'Allow',
+      },
+    );
+    const granted = result === PermissionsAndroid.RESULTS.GRANTED;
+    setMicPermissionGranted(granted);
+    if (!granted) {
+      Alert.alert(
+        'Microphone permission required',
+        'Please allow microphone access from Android settings before calling.',
       );
     }
+    return granted;
   };
 
-  const handleCall = () => {
+  const handleCall = async () => {
     if (!dialInput.trim()) {
       Alert.alert('Enter a number', 'Please enter an extension or phone number.');
       return;
+    }
+    if (!micPermissionGranted) {
+      const granted = await requestMicPermission();
+      if (!granted) {
+        return;
+      }
     }
     if (regStatus !== 'registered') {
       Alert.alert('Not registered', 'Waiting for SIP registration. Please try again in a moment.');
@@ -130,6 +164,7 @@ export default function DiallerScreen({navigation}: Props) {
   };
 
   const handleLogout = () => {
+    InCallManager.stop();
     SipService.destroy();
     logout();
     navigation.replace('Login');
